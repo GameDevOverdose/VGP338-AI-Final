@@ -1,21 +1,209 @@
-# Teach a Model to Animate the Next Frame
+# VGP338 - Teach a Model to Animate the Next Frame 🎞️
 
-VGP338 AI — Final Project
+> ✏️ *Hey Guys! __Ayush Vaibhav Goyal__ (GameDevOverdose) here.
 
-A small neural network, trained from scratch, that looks at the last few frames
-of a sprite bouncing off walls and predicts the next frame. It is judged against
-a simple baseline (repeat the last frame) on clips it has never seen.
+<p align="center">
+  <img src="notebooks/results/rollout_3models.gif" width="600"/>
+  <br/>
+  <em>Truth | v1 | Run A | Run A + rollout training: each model animating on its own from a single real frame.</em>
+</p>
 
-## Structure
 
-| Folder         | What's in it                                          | In git? |
-|----------------|-------------------------------------------------------|---------|
-| `notebooks/`   | The project, in numbered stages (01, 02, ...)          | Yes     |
-| `results/`     | Plots and GIFs used in the report                      | Yes     |
-| `data/`        | Generated sprite clips — rebuild with notebook 01      | No      |
-| `checkpoints/` | Saved model weights — rebuild by training              | No      |
+# Background 🖼️
 
-## Running
+> ✏️ *This is the final project of my VGP338 Artificial Intelligence class, taught by Professor Amir Jahanlou. The class delved deep into the math and statistics behind what goes into the models used today, as well as different agentic use cases and practices.*
 
-Notebooks are written for Google Colab. Run them in order.
-Clear outputs (Edit → Clear all outputs) before committing a notebook.
+> ✏️ *The final problem statement that I chose out of the dozens of options given to us, was one about generation model used to predict and generate the frame of a 'walk' cycle or even a potential 'wall-bounce'.*
+
+
+# The Idea 💡
+
+Every 2D game is full of sprite-sheet animations: a character cell that changes a little every frame. The question this project asks is simple:
+
+**Given the current frame of a sprite, can a small neural network, trained from scratch, draw the next one?**
+
+A few decisions shaped everything after:
+
+- **Frames are sprite-sheet cells (64×64), animated in place.** Moving the sprite around the world is the engine's job, not the model's. The model only has to animate *the sprite itself*.
+- **The animation is a rotation**, 15° per frame (24 frames per full turn), clockwise or counter-clockwise. The direction is given to the model as an *action label* (2 extra input channels), the same way a game would tell an animation which way to go.
+- **The model is always compared to the laziest possible answer: "repeat the last frame".** Every score in this README is a **ratio**: the model's error divided by the do-nothing error on the same sprites. **1.0 = no better than doing nothing, 0.1 = 10× better.**
+
+> ✏️ *The statement seemed most challenging out of the options that interested me and touch of modalities that we hadn't really explored as deeply in our class, so the decision to go with it was made.*
+
+
+# The Data 🎨
+
+All the data is synthetic, drawn by one parameterized `render()` function, so I could control exactly what the model sees and, more importantly, what it **doesn't**.
+
+- **12 shapes × 12 marks × 12 colors = 1,728 sprites**, each one rendered through a full 24-frame turn.
+- The mark is placed **off-center**, otherwise a square rotated 90° would look exactly like the original and the rotation would be invisible.
+- Edges are drawn at 4× resolution and averaged down for smooth outlines.
+
+<p align="center">
+  <img src="notebooks/results/ccw_vs_cw.gif" width="300"/>
+  <br/>
+  <em>The same sprite turning counter-clockwise and clockwise.</em>
+</p>
+
+### Holding things back 🔒
+
+To check whether the model learns *rotation* and not just *these particular sprites*, one shape (**hexagon**), one mark (**T**) and one color (**mint**) never appear in training. That leaves test sets for every kind of "new":
+
+| Test set | What's new to the model |
+|---|---|
+| `test_combo` | Nothing, just a new mix of familiar shape, mark and color |
+| `new_color` / `new_identifier` | A color / mark it has never seen |
+| `new_shape` | The hexagon |
+| `new_shape+identifier+color` | All three at once |
+
+> ✏️ *[Placeholder: anything you want to say about designing the data, e.g. it was your idea to do 12×12×12 and to hold out one of each.]*
+
+
+# The Model 🧠
+
+## Attempt 1: It Learned to Draw Nothing ⬜
+
+The first model (`NextFrameNet`: conv encoder → fully connected bottleneck → conv decoder → Sigmoid, 5.58M parameters) got stuck from the **second epoch** at a ratio of **2.09**, twice as bad as doing nothing.
+
+Feeding it 8 different sprites showed why: **it returned the same pure-white image for all of them.** My first guess was "dying ReLU" (neurons stuck at zero), but walking through the network layer by layer proved that wrong: no layer was dead. Instead, the activations **grew at every layer, from about 0.05 to about 800**, and the final Sigmoid was saturated. A saturated Sigmoid is flat, a flat function has no slope, and with no slope there is no gradient to learn from.
+
+> ✏️ *[Placeholder: how it felt to have your first theory disproved, or what you took away from debugging by looking inside the network instead of guessing.]*
+
+## Attempt 2: Predict the Change, Not the Frame ✅
+
+`ResidualNextFrameNet` fixed it with three changes:
+
+1. **BatchNorm after every layer**, so activations can't snowball.
+2. **No Sigmoid. The model predicts the *change*** and adds it to the current frame. Most of a sprite cell doesn't change between frames, so "change" is mostly zero, which is a much easier thing to learn.
+3. **The last layer starts at zero**, so before any training the model *is* the "repeat the last frame" baseline (ratio exactly **1.00**), and every bit of training can only improve on it.
+
+After 15 epochs: **validation ratio 0.085, about 12× better than doing nothing.**
+
+
+# Findings 🔍
+
+## 1. It Memorised Outlines, It Didn't Learn Rotation 📚
+
+| Test set | Ratio |
+|---|---|
+| Familiar combos | 0.083 |
+| New color | 0.084 |
+| New mark | 0.090 |
+| **New shape (hexagon)** | **0.917** |
+
+New colors and new marks were barely harder than familiar ones. **The hexagon was almost as bad as doing nothing.** Its predictions had the right color and roughly the right mark, but the outline was a smear of overlapping hexagons.
+
+With only 11 training shapes, the model had learned **"how these 11 outlines move"**, a lookup table, not rotation as a general rule.
+
+> ✏️ *[Placeholder: you predicted the new shape would be the hardest. A sentence on why you expected that.]*
+
+## 2. Variety Beats Familiarity 🎲
+
+The fix was to give the model so many shapes that memorising them stops being an option.
+
+**Procedural shapes:** each shape is described as *how far out it reaches in every direction*, a radius function r(θ). Random polygons (3–9 corners with jittered radii) and smooth blobs (a circle plus a few cosine waves), as many as I want. Shapes the mark couldn't fit inside were thrown away and redrawn (**about half of them**, much more than my guess of 1 in 5; 97% of triangles failed).
+
+**Run A** kept everything the same as v1, *including the amount of data* (1,065 training sprites), and only changed the variety: **1,065 different random shapes instead of 11.** Same model, same training, scored on the exact same test frames:
+
+| Test set | v1 (11 shapes) | Run A (1,065 random shapes) |
+|---|---|---|
+| Random shapes it's never seen | 0.571 | **0.129** |
+| **Hexagon** | 0.917 | **0.176** |
+| v1's own 11 shapes | **0.083** | 0.249 |
+
+The hexagon went from **0.917 to 0.176**. Run A never saw a single v1 shape, so for it *every* test set is a new-shape test, and it still does well on all of them.
+
+The trade-off: v1 still wins on its own 11 shapes. **A specialist beats a generalist on its speciality**, but only there.
+
+> ✏️ *[Placeholder: your read on this. Your annotation was: "v1 was more lookup, our new model is more learned rotation."]*
+
+## 3. Animating on Its Own: The Drift 🌀
+
+Every test so far gave the model a **real** frame and asked for **one** step. In a game, it would have to keep going on its own: frame 2 from *its own* frame 1, frame 3 from *its own* frame 2, and so on. That's a **rollout**, and it's the honest test of "can it animate".
+
+The models fell apart over 48 steps:
+
+- **Shapes turned rounder and rounder**, and Run A's **mark stopped turning**. A round shape with a still mark is the "safe" average guess, because a circle doesn't need to rotate. v1 did the same thing with its memory: the hexagon slid toward the pentagon and star it had trained on.
+- **The background picked up a faint checkerboard** (a known side effect of `ConvTranspose2d`) that built up step by step.
+- **v1's hexagon rollout ended up *worse* than just holding the first frame still.**
+
+The cause: the models were only ever trained one step away from a *perfect* frame. A rollout feeds them their own *imperfect* frames, which they had never seen.
+
+### The fix: train on short rollouts 🔁
+
+Each training example now runs the model **4 steps on its own outputs**, and scores every step against the true frames. A step that rounds a corner gets blamed for the bigger errors it causes 2 or 3 steps later. The best checkpoint is chosen by **24-step rollout error**, the thing I actually care about, not the one-step score.
+
+### Was it the new loss, or just more training? ⚖️
+
+The rollout model trained 6 more epochs than Run A, so it changed two things at once. A **control** trained the same 6 extra epochs from the same starting weights with the *old* one-step loss:
+
+| Same start, +6 epochs | One-step ratio | Rollout error (val) | Rollout error (hexagon) | Rollout error (v1 shapes) |
+|---|---|---|---|---|
+| Run A | 0.130 | 0.0281 | 0.0260 | 0.0333 |
+| + 6 one-step epochs (control) | 0.117 | 0.0213 | 0.0246 | 0.0268 |
+| **+ 6 rollout epochs** | **0.109** | **0.0109** | **0.0130** | **0.0094** |
+
+Extra epochs explain about 60% of the one-step gain. On rollouts, though, the rollout loss **halves** the error again on new shapes and cuts it by about **3×** on v1's shapes. The gain is real, not just extra training.
+
+> ✏️ *[Placeholder: what you saw in the GIF. Your note: "The marker turns, blurs into nothingness and leaves a white spot in the place it used to be."]*
+
+## 4. Run B: More Data, Same Variety 📈 *(in progress)*
+
+Run A asked "does variety help, with the same amount of data?" Run B asks the opposite: **does 5× more data help, with the same variety?** (5,325 random shapes, scored on exactly the same test sprites as Run A.)
+
+> ✏️ *[Placeholder: Run B results and table once it finishes: val ratio, hexagon, v1 shapes, rollouts. Note that 5× the data per epoch also means 5× the training steps.]*
+
+
+# Learnings 🧪
+
+- **The error number can flatter you.** MSE is averaged over the whole 64×64 cell, and most of the cell is white background. A small error can still mean the mark has vanished. *Always look at the frames, not just the score.*
+- **Pick the checkpoint by what you actually care about.** The best one-step model isn't the best animator, so the rollout models are chosen by rollout error on held-out sprites.
+- **Change one thing at a time.** Run A kept the data size the same as v1 so only variety changed, and the control run kept the epochs the same so only the loss changed. Without those, I couldn't say *what* caused any improvement.
+- **My first diagnosis was wrong.** The "dying ReLU" theory sounded right, but looking inside the network proved it wasn't.
+- **Predict first.** Writing down a guess before every run made the surprises stick: half the shapes thrown away instead of 1 in 5, Run A's 0.130 instead of my predicted 0.5.
+
+> ✏️ *[Placeholder: your biggest takeaway in your own words, like the "Leaky Bucket Problem" in the VGP235 README. The Sigmoid saturation story or the mark disappearing in rollouts would both work.]*
+
+
+# Things to Improve 🎯
+
+- **The mark still blurs away in long rollouts**, leaving a white spot. MSE rewards a safe blur over a sharp guess that's slightly off. An edge-weighted or perceptual loss would push for sharper marks.
+- **The checkerboard background** comes from `ConvTranspose2d`. Upsampling followed by a normal convolution usually avoids it.
+- **Only shape variety was tested.** The plan was to also try more colors and more marks, one at a time, to see which kind of variety matters most.
+- **Equal epochs isn't equal work.** A rollout epoch runs the model 4 times per example, so the control matches epochs, not computation.
+- **v2: walk and jump.** Rotation was the warm-up. The next step is real character animations, with two input frames so the model can tell which way something is moving.
+
+> ✏️ *[Placeholder: anything else you'd change, or what you'd do with more time.]*
+
+
+# Instructions to Run 💻
+
+Everything runs locally (trained on an RTX 5060 Laptop GPU, about 15 s per epoch).
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python -m pip install torch --index-url https://download.pytorch.org/whl/cu128
+.\.venv\Scripts\python -m pip install numpy matplotlib pillow ipykernel
+```
+
+Then open the notebooks in VS Code, select the `.venv` kernel, and run them **in order**. The data and checkpoints aren't in the repo; the generator notebooks rebuild them.
+
+| Notebook | What it does |
+|---|---|
+| `00_smoke_test` | First check that the environment and drawing work |
+| `01_rotation_v1_generator` | Draws the v1 dataset (12 shapes × 12 marks × 12 colors) |
+| `02_rotation_v1_model` | Attempt 1 (stuck), Attempt 2 (residual), test sets, rollout |
+| `03a_rotation_v2_generator_runA` | Random shapes, Run A data |
+| `03b_rotation_v2_generator_runB` | Run B data (5× more shapes) |
+| `04a_rotation_v2_model_runA` | Run A, rollout training, control run |
+| `04b_rotation_v2_model_runB` | Run B |
+| `05_rotation_v2_runC_colors` | Run C: random colors instead of 11 (data + training in one) |
+| `06_bounce_generator` | Wall-bounce data (squash and stretch against a wall) |
+| `07_bounce_model` | Bounce model, 1 input frame vs 2 |
+
+`notebooks/sprites.py` holds the shared drawing code used by 05–07.
+
+
+# Links 🔗
+
+[![Itch.io](https://img.shields.io/badge/itch.io-%23FF0B34.svg?logo=Itch.io&logoColor=white)](https://gamedevoverdose.itch.io/)  [![LinkedIn](https://img.shields.io/badge/Linkedin-%230077B5.svg?logo=linkedin&logoColor=white)](https://ca.linkedin.com/in/ayush-vaibhav-goyal)
