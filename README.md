@@ -1,6 +1,6 @@
 # VGP338 - Teach a Model to Animate the Next Frame 🎞️
 
-> ✏️ *Hey Guys! __Ayush Vaibhav Goyal__ (GameDevOverdose) here.
+> *Hey Guys! __Ayush Vaibhav Goyal__ (GameDevOverdose) here.
 
 <p align="center">
   <img src="notebooks/results/rollout_3models.gif" width="600"/>
@@ -11,9 +11,9 @@
 
 # Background 🖼️
 
-> ✏️ *This is the final project of my VGP338 Artificial Intelligence class, taught by Professor Amir Jahanlou. The class delved deep into the math and statistics behind what goes into the models used today, as well as different agentic use cases and practices.*
+> *This is the final project of my VGP338 Artificial Intelligence class, taught by Professor Amir Jahanlou. The class delved deep into the math and statistics behind what goes into the models used today, as well as different agentic use cases and practices.*
 
-> ✏️ *The final problem statement that I chose out of the dozens of options given to us, was one about generation model used to predict and generate the frame of a 'walk' cycle or even a potential 'wall-bounce'.*
+> *The final problem statement that I chose out of the dozens of options given to us, was one about generation model used to predict and generate the frame of a 'walk' cycle or even a potential 'wall-bounce'.*
 
 
 # The Idea 💡
@@ -28,7 +28,7 @@ A few decisions shaped everything after:
 - **The animation is a rotation**, 15° per frame (24 frames per full turn), clockwise or counter-clockwise. The direction is given to the model as an *action label* (2 extra input channels), the same way a game would tell an animation which way to go.
 - **The model is always compared to the laziest possible answer: "repeat the last frame".** Every score in this README is a **ratio**: the model's error divided by the do-nothing error on the same sprites. **1.0 = no better than doing nothing, 0.1 = 10× better.**
 
-> ✏️ *The statement seemed most challenging out of the options that interested me and touch of modalities that we hadn't really explored as deeply in our class, so the decision to go with it was made.*
+> *The statement seemed most challenging out of the options that interested me and touched on modalities that we hadn't really explored as deeply in our class, so the decision to go with it was made.*
 
 
 # The Data 🎨
@@ -36,7 +36,7 @@ A few decisions shaped everything after:
 All the data is synthetic, drawn by one parameterized `render()` function, so I could control exactly what the model sees and, more importantly, what it **doesn't**.
 
 - **12 shapes × 12 marks × 12 colors = 1,728 sprites**, each one rendered through a full 24-frame turn.
-- The mark is placed **off-center**, otherwise a square rotated 90° would look exactly like the original and the rotation would be invisible.
+- The mark is placed **off-center**, otherwise, a square rotated 90° would look exactly like the original and the rotation would be invisible.
 - Edges are drawn at 4× resolution and averaged down for smooth outlines.
 
 <p align="center">
@@ -56,7 +56,7 @@ To check whether the model learns *rotation* and not just *these particular spri
 | `new_shape` | The hexagon |
 | `new_shape+identifier+color` | All three at once |
 
-> ✏️ *[Placeholder: anything you want to say about designing the data, e.g. it was your idea to do 12×12×12 and to hold out one of each.]*
+> *A 12x12x12 dataset seemed like a good enough place to start for the v1.0 of the model.*
 
 
 # The Model 🧠
@@ -67,8 +67,6 @@ The first model (`NextFrameNet`: conv encoder → fully connected bottleneck →
 
 Feeding it 8 different sprites showed why: **it returned the same pure-white image for all of them.** My first guess was "dying ReLU" (neurons stuck at zero), but walking through the network layer by layer proved that wrong: no layer was dead. Instead, the activations **grew at every layer, from about 0.05 to about 800**, and the final Sigmoid was saturated. A saturated Sigmoid is flat, a flat function has no slope, and with no slope there is no gradient to learn from.
 
-> ✏️ *[Placeholder: how it felt to have your first theory disproved, or what you took away from debugging by looking inside the network instead of guessing.]*
-
 ## Attempt 2: Predict the Change, Not the Frame ✅
 
 `ResidualNextFrameNet` fixed it with three changes:
@@ -78,7 +76,6 @@ Feeding it 8 different sprites showed why: **it returned the same pure-white ima
 3. **The last layer starts at zero**, so before any training the model *is* the "repeat the last frame" baseline (ratio exactly **1.00**), and every bit of training can only improve on it.
 
 After 15 epochs: **validation ratio 0.085, about 12× better than doing nothing.**
-
 
 # Findings 🔍
 
@@ -95,7 +92,7 @@ New colors and new marks were barely harder than familiar ones. **The hexagon wa
 
 With only 11 training shapes, the model had learned **"how these 11 outlines move"**, a lookup table, not rotation as a general rule.
 
-> ✏️ *[Placeholder: you predicted the new shape would be the hardest. A sentence on why you expected that.]*
+> *The hypothesis was that a new base shape would be the hardest for the model to rotate, since the colors generally remain static and the mark doesn't cover enough pixel area in the first place.*
 
 ## 2. Variety Beats Familiarity 🎲
 
@@ -115,7 +112,7 @@ The hexagon went from **0.917 to 0.176**. Run A never saw a single v1 shape, so 
 
 The trade-off: v1 still wins on its own 11 shapes. **A specialist beats a generalist on its speciality**, but only there.
 
-> ✏️ *[Placeholder: your read on this. Your annotation was: "v1 was more lookup, our new model is more learned rotation."]*
+> *And that doesn't matter since the v1.0 model only learned how those specific shapes rotated, not how shapes rotated in general.*
 
 ## 3. Animating on Its Own: The Drift 🌀
 
@@ -145,11 +142,11 @@ The rollout model trained 6 more epochs than Run A, so it changed two things at 
 
 Extra epochs explain about 60% of the one-step gain. On rollouts, though, the rollout loss **halves** the error again on new shapes and cuts it by about **3×** on v1's shapes. The gain is real, not just extra training.
 
-> ✏️ *[Placeholder: what you saw in the GIF. Your note: "The marker turns, blurs into nothingness and leaves a white spot in the place it used to be."]*
+> *The issue that was felt with even the added shape dataset was that the learned rotation didn't feel much like an actual rotation at all. 2/3 of the equation, which were the colors and the identifier were clustered in the middle, and fading into nothingness.*
 
 ## 4. Run B: More Data, Same Variety 📈
 
-Run A asked "does variety help, with the same amount of data?" Run B asks the opposite: **does 5× more data help, with the same variety?** 5,325 random shapes instead of 1,065, the same recipe and model, and **exactly the same validation and test sprites** as Run A. (5× the data per epoch also means 5× the training steps, which is part of what "more data" buys.)
+Run A asked, "Does variety help, with the same amount of data?" Run B asks the opposite: **does 5× more data help, with the same variety?** 5,325 random shapes instead of 1,065, the same recipe and model, and **exactly the same validation and test sprites** as Run A. (5× the data per epoch also means 5× the training steps, which is part of what "more data" buys.)
 
 | | v1 | Run A + rollout training | **Run B + rollout training** |
 |---|---|---|---|
@@ -182,7 +179,7 @@ In the GIF, Run B keeps polygon corners and the star's points sharp to about ste
 
 With 5× the data, Run B saw each of the 11 training colors about 480 times, and it got noticeably worse on the one color it never saw. It's the same memorising v1 did with shapes, now with colors. Interestingly, it **didn't** happen with marks: a new mark cost Run B only 1.03×.
 
-> ✏️ *[Placeholder: your read on this. More data made the model better overall, but also more specialised in the one thing that didn't vary.]*
+> *The higher number of data helped, but it also pushed the model towards learning rotation with shapes and identifiers rather than shapes and identifiers and colors.*
 
 ## 5. Run C: Random Colors 🌈
 
@@ -201,7 +198,7 @@ At Run A's size there was **no color memorising to fix** (the penalty was alread
 
 **Putting A, B and C together:** variety helps exactly where the model would otherwise memorise. With 1,065 sprites, it memorised shapes (11 of them) but not colors, so shape variety helped hugely and color variety didn't. With 5× the data it started memorising colors too. So *what* needs variety depends on *how much* data there is.
 
-> ✏️ *[Placeholder: your original prediction was "shapes help most, then colors, then marks". Shapes was right; colors only mattered once there was more data, and marks never did.]*
+> *My original prediction was "shapes help most, then colors, then marks". Shapes were right; colors only mattered once there was more data, and marks didn't at least not with the small amount of data I had.*
 
 ## 6. A New Action: The Wall Bounce 🏀
 
@@ -227,7 +224,7 @@ It handled the hexagon almost as well as shapes from its own recipe, right away:
 
 In a rollout, though, the model **barely squashes**, and the outline turns into a ghosted double line. The reason is missing information: at the moment of contact, **nothing in the picture says how hard the sprite hit.** Both input frames are identical for every clip, so the model can only guess the *average* squash, a blur of all the possible ones, and from then on it feeds on its own blur. A game engine knows the impact speed. **The action label has to carry everything the animation depends on**, not just its direction.
 
-> ✏️ *[Placeholder: 1-frame vs 2-frame comparison, once the 1-frame run is done.]*
+> *The 1- and 2-frame GIFs looked more identical than expected, necessitating an experiment with perhaps even more frames.*
 
 
 # Learnings 🧪
@@ -239,7 +236,7 @@ In a rollout, though, the model **barely squashes**, and the outline turns into 
 - **Variety only helps where the model would otherwise memorise**, and how much it memorises depends on how much data it has (Runs A, B and C).
 - **Predict first.** Writing down a guess before every run made the surprises stick: half the shapes thrown away instead of 1 in 5, Run A's 0.130 instead of my predicted 0.5.
 
-> ✏️ *[Placeholder: your biggest takeaway in your own words, like the "Leaky Bucket Problem" in the VGP235 README. The Sigmoid saturation story or the mark disappearing in rollouts would both work.]*
+> *The biggest learning was what training a model actually requires. The balancing act that goes between different parameters, dataset sizes, dataset collection or generation, etc.*
 
 
 # Things to Improve 🎯
@@ -251,7 +248,7 @@ In a rollout, though, the model **barely squashes**, and the outline turns into 
 - **Equal epochs isn't equal work.** A rollout epoch runs the model 4 times per example, so the control matches epochs, not computation.
 - **Walk and jump.** Rotation and the bounce were the warm-up. The next step is real character animations, with two input frames and every piece of information the animation depends on in the label.
 
-> ✏️ *[Placeholder: anything else you'd change, or what you'd do with more time.]*
+> *The wall-bounce version of the model needed more refining.*
 
 
 # Instructions to Run 💻
