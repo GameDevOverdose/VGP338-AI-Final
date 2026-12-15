@@ -1,6 +1,6 @@
 # VGP338 - Teach a Model to Animate the Next Frame 🎞️
 
-> *Hey Guys! __Ayush Vaibhav Goyal__ (GameDevOverdose) here.
+> *Hey Guys! __Ayush Vaibhav Goyal__ (GameDevOverdose) here.*
 
 <p align="center">
   <img src="notebooks/results/rollout_3models.gif" width="600"/>
