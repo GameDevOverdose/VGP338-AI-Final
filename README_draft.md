@@ -190,12 +190,18 @@ Then open the notebooks in VS Code, select the `.venv` kernel, and run them **in
 
 | Notebook | What it does |
 |---|---|
-| `01_generator` | Draws the v1 dataset (12 shapes × 12 marks × 12 colors) |
-| `02_model_v1` | Attempt 1 (stuck), Attempt 2 (residual), test sets, rollout |
-| `03_generator_procedural` | Random shapes, Run A data |
-| `03b_generator_runB` | Run B data (5× more shapes) |
-| `04_model_procedural` | Run A, rollout training, control run |
-| `04b_model_runB` | Run B |
+| `00_smoke_test` | First check that the environment and drawing work |
+| `01_rotation_v1_generator` | Draws the v1 dataset (12 shapes × 12 marks × 12 colors) |
+| `02_rotation_v1_model` | Attempt 1 (stuck), Attempt 2 (residual), test sets, rollout |
+| `03a_rotation_v2_generator_runA` | Random shapes, Run A data |
+| `03b_rotation_v2_generator_runB` | Run B data (5× more shapes) |
+| `04a_rotation_v2_model_runA` | Run A, rollout training, control run |
+| `04b_rotation_v2_model_runB` | Run B |
+| `05_rotation_v2_runC_colors` | Run C: random colors instead of 11 (data + training in one) |
+| `06_bounce_generator` | Wall-bounce data (squash and stretch against a wall) |
+| `07_bounce_model` | Bounce model, 1 input frame vs 2 |
+
+`notebooks/sprites.py` holds the shared drawing code used by 05–07.
 
 
 # Links 🔗

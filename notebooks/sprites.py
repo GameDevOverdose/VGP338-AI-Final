@@ -1,9 +1,9 @@
-"""Shared sprite-drawing code for the new notebooks (05, 06, ...).
+"""Shared sprite-drawing code for the new notebooks (05 colors, 06-07 bounce).
 
-Everything here is COPIED UNCHANGED from 03_generator_procedural / 03b_generator_runB:
+Everything here is COPIED UNCHANGED from 03a_rotation_v2_generator_runA / 03b_rotation_v2_generator_runB:
 random shapes, the 12 marks, the fit test, the colors, the v1 shapes and render().
 The old notebooks (01-04b) don't import this file; they keep their own copies, so
-nothing about them changes. 05 re-runs Check 11 to prove this file still draws
+nothing about them changes. 05 and 06 re-run Check 11 to prove this file still draws
 exactly what 01 drew.
 
 New code (bounce-only) is at the bottom, clearly marked.
@@ -12,7 +12,7 @@ import colorsys
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
-# ---------------------------------------------------------------- random shapes (03, 4a)
+# ---------------------------------------------------------------- random shapes (03a, 4a)
 N_POINTS = 96          # how many directions we sample for a blob outline
 
 def polar_to_points(theta, r):
@@ -82,7 +82,7 @@ def mask(polys, res=256, scale=0.4):
         d.polygon([(res / 2 + x * res * scale, res / 2 - y * res * scale) for x, y in p], fill=255)
     return img
 
-# ---------------------------------------------------------------- fit test (03, 4b)
+# ---------------------------------------------------------------- fit test (03a, 4b)
 MARGIN_PX = 10
 ALL_MARKS = np.array(mask([p for polys in IDENTIFIERS.values() for p in polys])) > 0
 
@@ -102,7 +102,7 @@ def random_shape(rng, stats=None):
         if ok:
             return kind, pts
 
-# ---------------------------------------------------------------- colors, v1 shapes, render (01 / 03)
+# ---------------------------------------------------------------- colors, v1 shapes, render (01 / 03a)
 COLOR_NAMES = ["red", "orange", "yellow", "lime", "green", "mint",
                "cyan", "sky", "blue", "violet", "magenta", "pink"]
 COLORS = {}
@@ -174,7 +174,7 @@ def render_cycle(shape_pts, identifier, color, phase=0.0):
     return np.stack([render(shape_pts, identifier, color, angle=phase + i * STEP_DEG)
                      for i in range(FRAMES_PER_TURN)])
 
-# ================================================================ NEW: wall bounce (05)
+# ================================================================ NEW: wall bounce (06)
 WALLS = ["right", "left"]          # the action label: which side the wall is on
 BOUNCE_FRAMES = 16                 # frame 0 = just touching the wall, then 15 frames of wobble
 SPRING_PERIOD = 10                 # frames per squash-stretch wobble
