@@ -147,11 +147,87 @@ Extra epochs explain about 60% of the one-step gain. On rollouts, though, the ro
 
 > ✏️ *[Placeholder: what you saw in the GIF. Your note: "The marker turns, blurs into nothingness and leaves a white spot in the place it used to be."]*
 
-## 4. Run B: More Data, Same Variety 📈 *(in progress)*
+## 4. Run B: More Data, Same Variety 📈
 
-Run A asked "does variety help, with the same amount of data?" Run B asks the opposite: **does 5× more data help, with the same variety?** (5,325 random shapes, scored on exactly the same test sprites as Run A.)
+Run A asked "does variety help, with the same amount of data?" Run B asks the opposite: **does 5× more data help, with the same variety?** 5,325 random shapes instead of 1,065, the same recipe and model, and **exactly the same validation and test sprites** as Run A. (5× the data per epoch also means 5× the training steps, which is part of what "more data" buys.)
 
-> ✏️ *[Placeholder: Run B results and table once it finishes: val ratio, hexagon, v1 shapes, rollouts. Note that 5× the data per epoch also means 5× the training steps.]*
+| | v1 | Run A + rollout training | **Run B + rollout training** |
+|---|---|---|---|
+| One-step, random shapes | 0.582 | 0.109 | **0.047** |
+| One-step, hexagon | 0.917 | 0.147 | **0.064** |
+| Rollout error, random shapes | 0.0479 | 0.0109 | **0.0034** |
+| Rollout error, hexagon | 0.0399 | 0.0130 | **0.0060** |
+| Rollout error, v1's own shapes | 0.0069 | 0.0094 | **0.0058** |
+
+More data helped everywhere. The highlight: in rollouts, **Run B now beats v1 on v1's own shapes**, even though it has never seen a circle or a star and v1 trained on those exact outlines. It also hadn't finished learning: its validation score was still dropping at epoch 15.
+
+<p align="center">
+  <img src="notebooks/results/rollout_v2_shapesB_vs_A.gif" width="600"/>
+  <br/>
+  <em>Truth | v1 | Run A + rollout training | Run B + rollout training, 48 steps from one real frame.</em>
+</p>
+
+In the GIF, Run B keeps polygon corners and the star's points sharp to about step 24. The mark still fades, and by step 48 the colors start to drift.
+
+### …but it started memorising colors 🎨
+
+| One-step ratio | Run A | Run B |
+|---|---|---|
+| v1 shapes, familiar colors | 0.249 | 0.179 |
+| v1 shapes, **mint** | 0.261 | 0.297 |
+| *mint penalty* | *1.05×* | ***1.66×*** |
+| Hexagon, familiar colors | 0.176 | 0.094 |
+| Hexagon, **mint** | 0.168 | 0.181 |
+| *mint penalty* | *0.95×* | ***1.93×*** |
+
+With 5× the data, Run B saw each of the 11 training colors about 480 times, and it got noticeably worse on the one color it never saw. It's the same memorising v1 did with shapes, now with colors. Interestingly, it **didn't** happen with marks: a new mark cost Run B only 1.03×.
+
+> ✏️ *[Placeholder: your read on this. More data made the model better overall, but also more specialised in the one thing that didn't vary.]*
+
+## 5. Run C: Random Colors 🌈
+
+Run C tests the obvious fix: the same as Run A (1,065 sprites, random shapes), but every sprite also gets **its own random color** (any hue except within 15° of mint, so mint stays unseen).
+
+| | Run A | Run C (random colors) |
+|---|---|---|
+| One-step, random shapes | **0.130** | 0.138 |
+| One-step, hexagon | **0.176** | 0.197 |
+| Rollout error (after rollout training), random shapes | **0.0109** | 0.0125 |
+| Rollout error (after rollout training), hexagon | **0.0130** | 0.0182 |
+| Mint penalty, v1 shapes | 1.05× | 1.07× |
+| Mint penalty, hexagon | 0.95× | 0.99× |
+
+At Run A's size there was **no color memorising to fix** (the penalty was already about 1.0×), and spreading the same 1,065 sprites over 1,065 colors made the task slightly harder. The real test, random colors at Run B's size, is left for future work.
+
+**Putting A, B and C together:** variety helps exactly where the model would otherwise memorise. With 1,065 sprites, it memorised shapes (11 of them) but not colors, so shape variety helped hugely and color variety didn't. With 5× the data it started memorising colors too. So *what* needs variety depends on *how much* data there is.
+
+> ✏️ *[Placeholder: your original prediction was "shapes help most, then colors, then marks". Shapes was right; colors only mattered once there was more data, and marks never did.]*
+
+## 6. A New Action: The Wall Bounce 🏀
+
+Rotation was the only animation so far. The last experiment adds a second one: **the sprite hits a wall, squashes against it, overshoots into a stretch, and settles** (a damped spring, 16 frames, with a random hit strength). It's still animated in place: the engine moves the sprite to the wall, and the cell only does the squash. The action label is which wall: left or right.
+
+Same recipe as Run A (1,065 random shapes), and a new model with the same architecture, trained from scratch.
+
+**Why one frame might not be enough:** halfway through squashing *in* and halfway through springing back *out*, the sprite looks the same, but what comes next is different. So the model was built to take either **1 input frame** (just the current one, like rotation) or **2** (the current one and the one before), so it can see which way the width is changing.
+
+| Two-frame model | One-step ratio |
+|---|---|
+| Random shapes (validation) | 0.294 |
+| New random shapes | 0.295 |
+| **Hexagon** (never trained on) | **0.321** |
+
+It handled the hexagon almost as well as shapes from its own recipe, right away: the Run A lesson carried over. The error is worst on **the very first squash** (frame 1).
+
+<p align="center">
+  <img src="notebooks/results/rollout_bounce_2frame.gif" width="400"/>
+  <br/>
+  <em>Truth | two-frame model, bouncing on its own from the moment of contact.</em>
+</p>
+
+In a rollout, though, the model **barely squashes**, and the outline turns into a ghosted double line. The reason is missing information: at the moment of contact, **nothing in the picture says how hard the sprite hit.** Both input frames are identical for every clip, so the model can only guess the *average* squash, a blur of all the possible ones, and from then on it feeds on its own blur. A game engine knows the impact speed. **The action label has to carry everything the animation depends on**, not just its direction.
+
+> ✏️ *[Placeholder: 1-frame vs 2-frame comparison, once the 1-frame run is done.]*
 
 
 # Learnings 🧪
@@ -160,6 +236,7 @@ Run A asked "does variety help, with the same amount of data?" Run B asks the op
 - **Pick the checkpoint by what you actually care about.** The best one-step model isn't the best animator, so the rollout models are chosen by rollout error on held-out sprites.
 - **Change one thing at a time.** Run A kept the data size the same as v1 so only variety changed, and the control run kept the epochs the same so only the loss changed. Without those, I couldn't say *what* caused any improvement.
 - **My first diagnosis was wrong.** The "dying ReLU" theory sounded right, but looking inside the network proved it wasn't.
+- **Variety only helps where the model would otherwise memorise**, and how much it memorises depends on how much data it has (Runs A, B and C).
 - **Predict first.** Writing down a guess before every run made the surprises stick: half the shapes thrown away instead of 1 in 5, Run A's 0.130 instead of my predicted 0.5.
 
 > ✏️ *[Placeholder: your biggest takeaway in your own words, like the "Leaky Bucket Problem" in the VGP235 README. The Sigmoid saturation story or the mark disappearing in rollouts would both work.]*
@@ -169,9 +246,10 @@ Run A asked "does variety help, with the same amount of data?" Run B asks the op
 
 - **The mark still blurs away in long rollouts**, leaving a white spot. MSE rewards a safe blur over a sharp guess that's slightly off. An edge-weighted or perceptual loss would push for sharper marks.
 - **The checkerboard background** comes from `ConvTranspose2d`. Upsampling followed by a normal convolution usually avoids it.
-- **Only shape variety was tested.** The plan was to also try more colors and more marks, one at a time, to see which kind of variety matters most.
+- **Random colors at Run B's size.** Run C tested color variety at Run A's size, where there was nothing to fix. The real question is whether it removes Run B's mint penalty.
+- **Give the bounce its hit strength.** An extra input channel with the impact speed (the way the wall side is given) should fix the blurry first squash, and rollout training should help the bounce the same way it helped rotation.
 - **Equal epochs isn't equal work.** A rollout epoch runs the model 4 times per example, so the control matches epochs, not computation.
-- **v2: walk and jump.** Rotation was the warm-up. The next step is real character animations, with two input frames so the model can tell which way something is moving.
+- **Walk and jump.** Rotation and the bounce were the warm-up. The next step is real character animations, with two input frames and every piece of information the animation depends on in the label.
 
 > ✏️ *[Placeholder: anything else you'd change, or what you'd do with more time.]*
 
